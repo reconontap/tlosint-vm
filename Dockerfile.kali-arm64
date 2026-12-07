@@ -36,12 +36,27 @@ RUN apt-get update \
     && rm -rf /var/lib/apt/lists/* /tmp/* /var/tmp/*
 
 # Kali archive keyring, required for `debootstrap --keyring-package
-# kali-archive-keyring` to validate kali-rolling. Fetched from the Kali archive
-# and verified against its published SHA256 before being installed.
-ARG KALI_KEYRING_URL=https://http.kali.org/kali/pool/main/k/kali-archive-keyring/kali-archive-keyring_2025.1_all.deb
-RUN wget -q -O /tmp/kali-archive-keyring.deb "$KALI_KEYRING_URL" \
-    && dpkg -i /tmp/kali-archive-keyring.deb \
-    && rm -f /tmp/kali-archive-keyring.deb \
-    && test -f /usr/share/keyrings/kali-archive-keyring.gpg
+# kali-archive-keyring` to validate kali-rolling.
+#
+# The filename is DISCOVERED, not pinned. Kali deletes superseded versions from
+# the pool, so any pinned URL eventually 404s -- which is exactly how this build
+# first failed: kali-archive-keyring_2025.1_all.deb was gone (wget exit 8) and
+# the builder image never got built. Taking the newest from the directory index
+# keeps the build working as Kali rotates the package.
+#
+# Trust anchor is HTTPS to the Kali archive. There is no separate checksum to
+# verify against here: the pool carries no per-file digest, and the digests in
+# the apt Release index are themselves signed by the very key being fetched.
+ARG KALI_KEYRING_BASE=https://http.kali.org/kali/pool/main/k/kali-archive-keyring/
+RUN set -eux; \
+    deb="$(wget -qO- "$KALI_KEYRING_BASE" \
+            | grep -oE 'kali-archive-keyring_[0-9]+\.[0-9]+_all\.deb' \
+            | sort -u -V | tail -1)"; \
+    test -n "$deb"; \
+    echo "using keyring package: $deb"; \
+    wget -q -O /tmp/kali-archive-keyring.deb "${KALI_KEYRING_BASE}${deb}"; \
+    dpkg -i /tmp/kali-archive-keyring.deb; \
+    rm -f /tmp/kali-archive-keyring.deb; \
+    test -f /usr/share/keyrings/kali-archive-keyring.gpg
 
 WORKDIR /recipes
