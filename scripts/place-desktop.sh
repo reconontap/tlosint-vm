@@ -59,11 +59,15 @@ fix_exec() { # desktop-file  candidate...
             return 0
         fi
     done
-    echo "WARN: $(basename "$f") Exec target '$bin' missing and no replacement found"
+    # Nothing can run it, so REMOVE it rather than leaving an icon that does
+    # nothing when a student double-clicks. Joplin legitimately lands here:
+    # upstream ships no Linux arm64 build.
+    rm -f "$f"
+    echo "WARN: $(basename "$f") removed -- Exec target '$bin' missing and no replacement available"
 }
 
 fix_exec "$HOME_DIR/Desktop/Joplin.desktop"   joplin /opt/apps/joplin/AppRun
-fix_exec "$HOME_DIR/Desktop/obsidian.desktop" obsidian /opt/apps/obsidian/AppRun
+fix_exec "$HOME_DIR/Desktop/obsidian.desktop" obsidian /opt/apps/obsidian/AppRun /usr/local/bin/obsidian
 fix_exec "$HOME_DIR/Desktop/mullvad-browser.desktop" \
          mullvad-browser /opt/apps/mullvad-browser/Browser/start-mullvad-browser
 
@@ -92,6 +96,17 @@ if [ -f "$SRC/shell/bashrc.custom" ]; then
         cat "$SRC/shell/bashrc.custom"
     } >> "$HOME_DIR/.bashrc"
 fi
+
+# The x86 shell snippet aliases joplin to an AppImage in $HOME. Joplin has no
+# Linux arm64 build, so that alias would shadow nothing and just fail; drop it
+# rather than ship a command that errors.
+for rc in "$HOME_DIR/.zshrc" "$HOME_DIR/.bashrc"; do
+    [ -f "$rc" ] || continue
+    if grep -q '^alias joplin=' "$rc" && ! command -v joplin >/dev/null 2>&1; then
+        sed -i '/^alias joplin=/d' "$rc"
+        echo "INFO: removed the joplin alias from $(basename "$rc") (not installable on arm64)"
+    fi
+done
 
 # zsh is the shell on the x86 VM; match it
 chsh -s /usr/bin/zsh "$USERNAME" 2>/dev/null || true

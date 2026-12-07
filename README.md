@@ -83,6 +83,22 @@ It refuses to take a name that already resolves outside `/usr/local/bin`, so
 Kali's own `metagoofil`, `sherlock`, `finalrecon` and `theHarvester` are never
 shadowed.
 
+## Known difference from the x86 image: no Joplin
+
+Joplin publishes **no Linux arm64 build**. Verified against release v3.7.24:
+the only Linux assets are `Joplin-<ver>.AppImage` and `Joplin-<ver>.deb`, both
+x86_64; every `arm64` asset is macOS (`.DMG`, `.pkg`, `.zip`).
+
+So this image ships without Joplin, and the build removes its desktop launcher
+and the `joplin` shell alias rather than leaving references that fail. Obsidian
+*is* available on arm64 and carries the course's `TL-Vault`, which is where the
+material actually lives.
+
+If Joplin parity ever matters, the only credible route is Flathub
+(`net.cozic.joplin_desktop`, which does build for aarch64) at the cost of
+pulling the Flatpak runtime into the image. Third-party arm64 AppImage rebuilds
+are not trustworthy for a student image and the npm CLI is a different program.
+
 ## Deliberately excluded
 
 Never baked into the image:

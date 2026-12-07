@@ -73,6 +73,13 @@ jobs:
         env:
           VERSION: ${{ steps.cfg.outputs.version }}
           SIZE: ${{ steps.cfg.outputs.size }}
+          # install-appimages.sh queries api.github.com for the Obsidian and
+          # Mullvad release assets. Unauthenticated that is 60 req/hour per IP,
+          # shared across runners, and a rate-limit response looks exactly like
+          # "no such asset" -- which silently skipped Obsidian. The default
+          # job token is read-only (permissions: contents: read above) and is
+          # enough for public release metadata.
+          GITHUB_TOKEN: ${{ github.token }}
         run: |
           mkdir -p images
           docker run --rm \
@@ -85,7 +92,7 @@ jobs:
             --volume "$(pwd):/recipes" \
             --volume "$(pwd)/images:/images" \
             --workdir /recipes \
-            --env VERSION --env SIZE \
+            --env VERSION --env SIZE --env GITHUB_TOKEN \
             tlvm-kali-arm64-builder:latest \
             ./scripts/build-kali-arm64.sh
 

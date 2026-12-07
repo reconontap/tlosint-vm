@@ -155,10 +155,13 @@ actions:
     setup-kernel-cmdline: true
     setup-fstab: true
 
+  # Not upstream's create-swapfile.sh: with --disable-fakemachine the runner's
+  # own active /swapfile is visible in /proc/swaps, so mkswap refuses the
+  # identically-named target. See the script header.
   - description: "Swap file"
     action: run
     chroot: true
-    script: scripts/create-swapfile.sh
+    script: scripts/create-swapfile-arm64.sh
 
   - description: "Kernel and EFI bootloader (arm64)"
     action: apt

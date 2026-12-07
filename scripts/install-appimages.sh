@@ -29,44 +29,84 @@ fetch() { # url dest
     wget -q --tries=3 --timeout=60 -O "$2" "$1" || { echo "WARN: failed $1"; return 1; }
 }
 
+# Authenticated when a token is available. Unauthenticated api.github.com is
+# limited to 60 requests/hour PER IP, shared by every job on that runner, so
+# these lookups quietly returned a rate-limit JSON body with no .assets --
+# which looked indistinguishable from "no arm64 build exists" and silently
+# skipped Obsidian and Joplin. Failures are now reported with their HTTP body.
+GH_API_HDR=""
+if [ -n "${GITHUB_TOKEN:-}" ]; then
+    GH_API_HDR="--header=Authorization: Bearer $GITHUB_TOKEN"
+    echo "INFO: using an authenticated GitHub API token for asset lookups"
+else
+    echo "WARN: no GITHUB_TOKEN; asset lookups may be rate-limited"
+fi
+
+gh_release_json() { # repo -> json on stdout
+    if [ -n "$GH_API_HDR" ]; then
+        wget -qO- "$GH_API_HDR" "https://api.github.com/repos/$1/releases/latest"
+    else
+        wget -qO- "https://api.github.com/repos/$1/releases/latest"
+    fi
+}
+
 latest_gh() { # repo  pattern  -> asset url
-    wget -qO- "https://api.github.com/repos/$1/releases/latest" \
+    json="$(gh_release_json "$1" || true)"
+    if [ -z "$json" ]; then
+        echo "WARN: no response from the GitHub API for $1" >&2
+        return 1
+    fi
+    if ! printf '%s' "$json" | jq -e '.assets' >/dev/null 2>&1; then
+        echo "WARN: GitHub API returned no asset list for $1:" >&2
+        printf '%s' "$json" | head -c 300 >&2; echo >&2
+        return 1
+    fi
+    printf '%s' "$json" \
       | jq -r --arg p "$2" '.assets[] | select(.name|test($p)) | .browser_download_url' \
       | head -1
 }
 
 # ---------------------------------------------------------------- Obsidian
-# Obsidian ships an arm64 AppImage and an arm64 .deb; the .deb is cleaner.
-if URL=$(latest_gh obsidianmd/obsidian-releases 'arm64\.deb$') && [ -n "$URL" ]; then
-    if fetch "$URL" /tmp/obsidian-arm64.deb; then
-        apt-get install -y /tmp/obsidian-arm64.deb || echo "WARN: obsidian deb failed"
-        rm -f /tmp/obsidian-arm64.deb
-    fi
-else
-    echo "WARN: no Obsidian arm64 .deb found"
-fi
-
-# ---------------------------------------------------------------- Joplin
-# Joplin is AppImage-only on Linux. Extract it (no libfuse2 available) and
-# expose a launcher that runs the extracted AppRun.
-if URL=$(latest_gh laurent22/joplin 'arm64\.AppImage$') && [ -n "$URL" ]; then
-    if fetch "$URL" /tmp/joplin-arm64.AppImage; then
-        chmod +x /tmp/joplin-arm64.AppImage
-        ( cd /opt/apps && /tmp/joplin-arm64.AppImage --appimage-extract >/dev/null 2>&1 \
-            && rm -rf /opt/apps/joplin && mv squashfs-root /opt/apps/joplin ) \
-            || echo "WARN: joplin extract failed"
-        rm -f /tmp/joplin-arm64.AppImage
-        if [ -x /opt/apps/joplin/AppRun ]; then
-            cat > /usr/local/bin/joplin <<'EOF'
+# Obsidian publishes NO arm64 .deb -- checked against the live release: v1.15.1
+# offers only Obsidian-<ver>-arm64.AppImage and obsidian-<ver>-arm64.tar.gz.
+# The earlier 'arm64\.deb$' pattern therefore matched nothing. The tarball is
+# the better of the two here: libfuse2 is gone from kali-rolling so an AppImage
+# would have to be extracted anyway, and the tarball is already unpacked.
+if URL=$(latest_gh obsidianmd/obsidian-releases 'arm64\.tar\.gz$') && [ -n "$URL" ]; then
+    if fetch "$URL" /tmp/obsidian-arm64.tar.gz; then
+        rm -rf /opt/apps/obsidian
+        install -d /opt/apps/obsidian
+        tar -xzf /tmp/obsidian-arm64.tar.gz -C /opt/apps/obsidian --strip-components=1 \
+            || echo "WARN: obsidian extract failed"
+        rm -f /tmp/obsidian-arm64.tar.gz
+        OBS_BIN="$(find /opt/apps/obsidian -maxdepth 1 -type f -name obsidian | head -1)"
+        if [ -n "${OBS_BIN:-}" ] && [ -x "$OBS_BIN" ]; then
+            cat > /usr/local/bin/obsidian <<EOF
 #!/bin/sh
-exec /opt/apps/joplin/AppRun "$@"
+exec "$OBS_BIN" "\$@"
 EOF
-            chmod 0755 /usr/local/bin/joplin
+            chmod 0755 /usr/local/bin/obsidian
+            echo "INFO: obsidian -> $OBS_BIN"
+        else
+            echo "WARN: no obsidian binary inside the tarball"
         fi
     fi
 else
-    echo "WARN: no Joplin arm64 AppImage found"
+    echo "WARN: could not resolve an Obsidian arm64 tarball"
 fi
+
+# ---------------------------------------------------------------- Joplin
+# Joplin has NO Linux arm64 build. Verified against release v3.7.24: the only
+# Linux assets are Joplin-<ver>.AppImage and Joplin-<ver>.deb, both x86_64;
+# every arm64 asset is macOS (.DMG/.pkg/.zip). So this is an upstream gap, not
+# a pattern bug, and there is nothing to install.
+#
+# Deliberately NOT worked around with a third-party arm64 build (untrusted) or
+# the npm CLI (different program). place-desktop.sh removes the dead launcher
+# and the x86 shell alias so the image carries no broken references, and the
+# course's own notes live in the Obsidian TL-Vault, which does work here.
+echo "INFO: skipping Joplin -- upstream publishes no Linux arm64 build"
+echo "INFO: (Obsidian covers note-taking on this image; see README)"
 
 # ---------------------------------------------------------------- Mullvad Browser
 # arm64 tarball, official since 16.0. Not in any apt repo.
