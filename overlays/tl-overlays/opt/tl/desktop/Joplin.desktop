@@ -1,0 +1,10 @@
+[Desktop Entry]
+Version=1.0
+Type=Application
+Name=Joplin
+Comment=
+Exec=/home/osint/Joplin-3.5.12.AppImage
+Icon=
+Path=
+Terminal=true
+StartupNotify=false

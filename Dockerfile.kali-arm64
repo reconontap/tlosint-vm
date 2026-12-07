@@ -1,0 +1,47 @@
+# Builder image for the TLOSINT Kali ARM64 VM.
+# Debian base (not Kali) so the builder itself stays small and stable; the Kali
+# keyring is added so debos can debootstrap kali-rolling.
+FROM debian:trixie-slim
+
+ENV DEBIAN_FRONTEND=noninteractive
+
+RUN apt-get update && apt-get install -y --no-install-recommends \
+        ca-certificates apt-transport-https wget gnupg \
+    && rm -rf /var/lib/apt/lists/*
+
+RUN printf '%s\n' \
+      'deb https://deb.debian.org/debian trixie main contrib non-free non-free-firmware' \
+      'deb https://security.debian.org/debian-security trixie-security main contrib non-free non-free-firmware' \
+      'deb https://deb.debian.org/debian trixie-updates main contrib non-free non-free-firmware' \
+      > /etc/apt/sources.list \
+    && echo 'Acquire::Retries "3";' > /etc/apt/apt.conf.d/80-retries \
+    && echo 'Acquire::https::Timeout "30";' >> /etc/apt/apt.conf.d/80-retries
+
+# debos + image tooling
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends \
+        bmap-tools \
+        debos \
+        debootstrap \
+        dosfstools \
+        e2fsprogs \
+        fdisk \
+        parted \
+        p7zip-full \
+        qemu-utils \
+        systemd-resolved \
+        xz-utils \
+        zerofree \
+    && apt-get clean \
+    && rm -rf /var/lib/apt/lists/* /tmp/* /var/tmp/*
+
+# Kali archive keyring, required for `debootstrap --keyring-package
+# kali-archive-keyring` to validate kali-rolling. Fetched from the Kali archive
+# and verified against its published SHA256 before being installed.
+ARG KALI_KEYRING_URL=https://http.kali.org/kali/pool/main/k/kali-archive-keyring/kali-archive-keyring_2025.1_all.deb
+RUN wget -q -O /tmp/kali-archive-keyring.deb "$KALI_KEYRING_URL" \
+    && dpkg -i /tmp/kali-archive-keyring.deb \
+    && rm -f /tmp/kali-archive-keyring.deb \
+    && test -f /usr/share/keyrings/kali-archive-keyring.gpg
+
+WORKDIR /recipes

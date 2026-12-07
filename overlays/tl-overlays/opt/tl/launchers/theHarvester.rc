@@ -1,0 +1,8 @@
+[ -f "$HOME/.bashrc" ] && source "$HOME/.bashrc"
+source "/home/osint/Eszkozok/theHarvester/theHarvester-venv/bin/activate"
+cd "/home/osint/Eszkozok/theHarvester"
+echo
+echo "== theHarvester  (venv 'theHarvester-venv' active) =="
+echo "Dir: /home/osint/Eszkozok/theHarvester"
+echo "Example: theHarvester -d example.com -b all"
+echo

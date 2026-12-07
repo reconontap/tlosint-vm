@@ -1,0 +1,8 @@
+[ -f "$HOME/.bashrc" ] && source "$HOME/.bashrc"
+source "/home/osint/Eszkozok/crosslinked/crosslinked-venv/bin/activate"
+cd "/home/osint/Eszkozok/crosslinked"
+echo
+echo "== crosslinked  (venv 'crosslinked-venv' active) =="
+echo "Dir: /home/osint/Eszkozok/crosslinked"
+echo "Example: python crosslinked.py -h   # see USAGE.md for engines/proxies"
+echo

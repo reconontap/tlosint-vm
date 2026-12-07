@@ -1,0 +1,9 @@
+[Desktop Entry]
+Version=1.0
+Type=Application
+Name=OSINT: Infoga
+Comment=Run Infoga in its dedicated venv
+Exec=/home/osint/Eszkozok/launchers/Infoga.sh
+Terminal=true
+Icon=utilities-terminal
+Categories=Utility;Security;

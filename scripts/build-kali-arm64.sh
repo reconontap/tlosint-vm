@@ -1,0 +1,66 @@
+#!/bin/bash
+# Build the TLOSINT Kali ARM64 qcow2 for Apple Silicon / UTM.
+# Runs inside the tlvm-kali-arm64-builder container on an ubuntu-24.04-arm runner.
+#
+# NOTE ON KVM: GitHub's hosted arm64 runners do not expose /dev/kvm
+# (actions/runner-images#14062), so debos cannot use its fakemachine/KVM
+# backend. We therefore run debos as root in a --privileged container with
+# /dev bind-mounted, which is the same approach tracelabs/tlosint-vm uses for
+# its Debian arm64 build. Native arm64 CPU means no emulation penalty.
+set -eu
+
+KEEP=false
+ZIP=false
+VERSION=${VERSION:-dev}
+OUTDIR=images
+LOCALE=${LOCALE:-en_US.UTF-8}
+TIMEZONE=${TIMEZONE:-Europe/Budapest}
+USERNAME=${USERNAME:-osint}
+PASSWORD=${PASSWORD:-osint}
+HOSTNAME=${HOSTNAME:-tlosint}
+SIZE=${SIZE:-60GB}
+BRANCH=${BRANCH:-kali-rolling}
+MIRROR=${MIRROR:-http://http.kali.org/kali}
+
+while [ $# -gt 0 ]; do
+    case $1 in
+        --keep) KEEP=true ;;
+        --zip)  ZIP=true ;;
+        *) echo "ERROR: unknown option '$1'" >&2; exit 1 ;;
+    esac
+    shift
+done
+
+mkdir -p "$OUTDIR"
+OUTPUT="$OUTDIR/tlosint-kali-arm64-${VERSION}"
+
+echo "Building TLOSINT Kali ARM64: $OUTPUT.qcow2"
+echo "  branch   : $BRANCH"
+echo "  mirror   : $MIRROR"
+echo "  size     : $SIZE"
+echo "  user     : $USERNAME / $PASSWORD"
+echo "  hostname : $HOSTNAME"
+echo "  timezone : $TIMEZONE"
+
+debos \
+    --disable-fakemachine \
+    --memory=4G \
+    --scratchsize=30G \
+    -t arch:arm64 \
+    -t branch:"$BRANCH" \
+    -t mirror:"$MIRROR" \
+    -t hostname:"$HOSTNAME" \
+    -t imagename:"$OUTPUT" \
+    -t keep:"$KEEP" \
+    -t locale:"$LOCALE" \
+    -t password:"$PASSWORD" \
+    -t size:"$SIZE" \
+    -t timezone:"$TIMEZONE" \
+    -t username:"$USERNAME" \
+    -t zip:"$ZIP" \
+    tlosint-kali-arm64.yaml
+
+echo ""
+echo "Build complete: ${OUTPUT}.qcow2"
+ls -lh "${OUTPUT}".qcow2 2>/dev/null || true
+echo "Import into UTM (Virtualize > Linux > existing disk image)."

@@ -1,0 +1,9 @@
+[Desktop Entry]
+Version=1.0
+Type=Application
+Name=OSINT: crosslinked
+Comment=Run crosslinked in its dedicated venv
+Exec=/home/osint/Eszkozok/launchers/crosslinked.sh
+Terminal=true
+Icon=utilities-terminal
+Categories=Utility;Security;

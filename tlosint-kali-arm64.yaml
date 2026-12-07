@@ -1,0 +1,190 @@
+# TLOSINT VM - Kali Rolling ARM64 for Apple Silicon / UTM
+#
+# Modelled on tracelabs/tlosint-vm's own Kali recipe (tlosint.yaml), with the
+# architecture-specific parts changed for arm64:
+#   * GPT + EFI System Partition   (arm64 has no BIOS; msdos/boot-flag won't boot)
+#   * grub-efi-arm64 / linux-image-arm64   (instead of grub-pc / linux-image-generic)
+#   * grub-install --target=arm64-efi --removable
+#   * qemu-guest-agent + spice-vdagent     (instead of virtualbox-guest-x11)
+#
+# Everything else -- debootstrap, desktop, user, overlays -- is arch-neutral.
+
+{{ $arch      := or .arch "arm64" }}
+{{ $branch    := or .branch "kali-rolling" }}
+{{ $mirror    := or .mirror "http://http.kali.org/kali" }}
+{{ $imagename := .imagename }}
+{{ $size      := or .size "60GB" }}
+{{ $desktop   := or .desktop "xfce" }}
+{{ $locale    := or .locale "en_US.UTF-8" }}
+{{ $timezone  := or .timezone "Europe/Budapest" }}
+{{ $username  := or .username "osint" }}
+{{ $password  := or .password "osint" }}
+{{ $hostname  := or .hostname "tlosint" }}
+{{ $keep      := or .keep "false" }}
+{{ $zip       := or .zip "false" }}
+
+architecture: {{ $arch }}
+
+actions:
+  - action: debootstrap
+    mirror: {{ $mirror }}
+    suite: {{ $branch }}
+    components: [ main, contrib, non-free, non-free-firmware ]
+    keyring-package: kali-archive-keyring
+    merged-usr: true
+
+  - description: "Preseed package configuration"
+    action: run
+    chroot: true
+    script: scripts/preseed.sh
+
+  - description: "Standard packages"
+    action: run
+    chroot: true
+    script: scripts/install-standard-packages.sh
+
+  # upstream scripts, reused unchanged from tracelabs/tlosint-vm
+  - description: "Set default locale {{ $locale }}"
+    action: run
+    chroot: true
+    script: scripts/setup-locale.sh {{ $locale }}
+
+  - description: "Set default timezone {{ $timezone }}"
+    action: run
+    chroot: true
+    script: scripts/setup-timezone.sh {{ $timezone }}
+
+  - description: "Hostname {{ $hostname }}"
+    action: run
+    chroot: false
+    command: echo {{ $hostname }} > $ROOTDIR/etc/hostname
+
+  # Course content, launchers, shell snippets. Laid down before the desktop
+  # install so dconf/xsettings overrides are picked up, and before the user is
+  # created so /etc/skel is seeded.
+  - action: overlay
+    source: overlays/tl-overlays
+
+  - description: "Kali Xfce desktop"
+    action: run
+    chroot: true
+    script: scripts/install-desktop.sh {{ $desktop }}
+
+  - description: "OSINT toolset from the Kali archive"
+    action: run
+    chroot: true
+    script: scripts/install-kali-osint-packages.sh
+
+  - description: "Create user {{ $username }}"
+    action: run
+    chroot: true
+    script: scripts/create-user.sh {{ $username }} "{{ $password }}"
+
+  - description: "Eszkozok toolset (git clones + venvs + pipx + go)"
+    action: run
+    chroot: true
+    script: scripts/install-osint-tools-arm64.sh {{ $username }}
+
+  # The course installer above covers theHarvester/Infoga/crosslinked/DialBack/
+  # ghunt only; the x86 VMs carry these additional clones too.
+  - description: "Eszkozok clones not covered by the course installer"
+    action: run
+    chroot: true
+    script: scripts/install-eszkozok-clones.sh {{ $username }}
+
+  - description: "AppImages / browsers (arm64 builds)"
+    action: run
+    chroot: true
+    script: scripts/install-appimages.sh {{ $username }}
+
+  - description: "Seed a clean Firefox profile with extensions"
+    action: run
+    chroot: true
+    script: scripts/setup-firefox-profile.sh {{ $username }}
+
+  - description: "Place Desktop content for {{ $username }}"
+    action: run
+    chroot: true
+    script: scripts/place-desktop.sh {{ $username }}
+
+  # Must run after the clones, the AppImages and place-desktop: it generates
+  # /usr/local/bin wrappers from what is actually installed, and writes the
+  # desktop icons into the Desktop directory the previous step created.
+  - description: "One-word command per tool + desktop launchers"
+    action: run
+    chroot: true
+    script: scripts/install-launchers.sh {{ $username }}
+
+  # upstream finish-install.sh takes mode arguments; same set tlosint.yaml uses
+  - description: "Finish installation"
+    action: run
+    chroot: true
+    script: scripts/finish-install.sh debconf etc-hosts usergroups
+
+  # ---- disk image: GPT + ESP, required on arm64 ----
+  - description: "Setup the disk image"
+    action: image-partition
+    imagename: {{ $imagename }}.raw
+    imagesize: {{ $size }}
+    partitiontype: gpt
+    partitions:
+      - name: EFI
+        fs: vfat
+        start: 1MiB
+        end: 512MiB
+        flags: [ esp ]
+      - name: root
+        fs: ext4
+        start: 512MiB
+        end: 100%
+    mountpoints:
+      - mountpoint: /
+        partition: root
+        options: [ errors=remount-ro ]
+      - mountpoint: /boot/efi
+        partition: EFI
+
+  - action: filesystem-deploy
+    setup-kernel-cmdline: true
+    setup-fstab: true
+
+  - description: "Swap file"
+    action: run
+    chroot: true
+    script: scripts/create-swapfile.sh
+
+  - description: "Kernel and EFI bootloader (arm64)"
+    action: apt
+    recommends: true
+    packages: [ grub-efi-arm64, grub-efi-arm64-bin, linux-image-arm64, efibootmgr ]
+
+  - description: "Install GRUB for arm64-efi"
+    action: run
+    chroot: true
+    script: scripts/setup-grub-efi-arm64.sh
+
+  - description: "Guest tools for UTM/QEMU"
+    action: apt
+    recommends: false
+    packages: [ qemu-guest-agent, spice-vdagent ]
+
+  - description: "Configure apt sources.list"
+    action: run
+    chroot: true
+    script: scripts/finish-install.sh apt-sources debconf usergroups
+
+  - description: "Cleanup (inside)"
+    action: run
+    chroot: true
+    script: scripts/cleanup-in.sh
+
+  - description: "Cleanup (outside)"
+    action: run
+    chroot: false
+    script: scripts/cleanup-out.sh
+
+  - description: "Export to qcow2"
+    label: "export-qemu"
+    action: run
+    postprocess: true
+    script: scripts/export-qemu.sh {{ if eq $keep "true" }}-k{{ end }} {{ if eq $zip "true" }}-z{{ end }} {{ $imagename }}

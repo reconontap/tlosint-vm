@@ -1,0 +1,26 @@
+
+alias fullupdate='sudo apt update -y && sudo apt upgrade -y && sudo apt dist-upgrade -y && sudo apt autoclean -y && sudo apt autoremove -y'
+alias joplin="/home/osint/Joplin-3.5.12.AppImage"
+
+# Created by `pipx` on 2026-02-25 13:10:07
+export PATH="$PATH:/home/osint/.local/bin"
+
+pdl_email(){
+  curl -s -G 'https://api.peopledatalabs.com/v5/person/enrich' \
+    -H 'X-Api-Key: REDACTED' \
+    --data-urlencode "email=$1" \
+    --data-urlencode "min_likelihood=6" | jq
+}
+
+pdl_company_people(){
+  curl -s -X POST 'https://api.peopledatalabs.com/v5/person/search' \
+    -H 'X-Api-Key: REDACTED' -H 'Content-Type: application/json' \
+    --data-raw "{\"size\": 5, \"query\": {\"bool\": {\"must\": [{\"term\": {\"job_company_name\": \"$1\"}}]}}}" | jq
+}
+
+# 7) Cég adatai domain (vagy név) alapján   pdl_company google.com
+pdl_company(){
+  curl -s -G 'https://api.peopledatalabs.com/v5/company/enrich' \
+    -H 'X-Api-Key: REDACTED' \
+    --data-urlencode "website=$1" | jq
+}

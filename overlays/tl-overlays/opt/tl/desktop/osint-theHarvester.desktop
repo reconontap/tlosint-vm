@@ -1,0 +1,9 @@
+[Desktop Entry]
+Version=1.0
+Type=Application
+Name=OSINT: theHarvester
+Comment=Run theHarvester in its dedicated venv
+Exec=/home/osint/Eszkozok/launchers/theHarvester.sh
+Terminal=true
+Icon=utilities-terminal
+Categories=Utility;Security;

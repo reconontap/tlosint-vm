@@ -1,0 +1,120 @@
+name: build-kali-arm64
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Image version tag (default: dev)'
+        required: false
+        default: 'dev'
+      size:
+        description: 'Virtual disk size, e.g. 60GB'
+        required: false
+        default: '60GB'
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build Kali Rolling ARM64 qcow2 for UTM
+    # Native arm64. No /dev/kvm here (actions/runner-images#14062), which is why
+    # build-kali-arm64.sh passes --disable-fakemachine and we run privileged.
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 350
+
+    steps:
+      - name: Free disk space
+        run: |
+          echo "before:"; df -h /
+          sudo rm -rf \
+            /usr/local/lib/android \
+            /usr/local/.ghcup \
+            /opt/ghc \
+            /opt/hostedtoolcache/CodeQL \
+            /usr/share/dotnet \
+            /usr/local/share/powershell \
+            /usr/share/swift \
+            /usr/local/lib/node_modules || true
+          sudo docker image prune -af || true
+          echo "after:"; df -h /
+
+      - uses: actions/checkout@v5
+
+      - name: Resolve inputs
+        id: cfg
+        run: |
+          V="${{ github.event.inputs.version }}"; [ -n "$V" ] || V=dev
+          S="${{ github.event.inputs.size }}";    [ -n "$S" ] || S=60GB
+          echo "version=$V" >> "$GITHUB_OUTPUT"
+          echo "size=$S"    >> "$GITHUB_OUTPUT"
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Build builder image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: Dockerfile.kali-arm64
+          tags: tlvm-kali-arm64-builder:latest
+          load: true
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+          pull: true
+
+      - name: Verify builder
+        run: |
+          docker run --rm tlvm-kali-arm64-builder:latest sh -c \
+            "which debos && which debootstrap && qemu-img --version | head -1 && \
+             test -f /usr/share/keyrings/kali-archive-keyring.gpg && echo 'Builder OK'"
+
+      - name: Build the VM image
+        env:
+          VERSION: ${{ steps.cfg.outputs.version }}
+          SIZE: ${{ steps.cfg.outputs.size }}
+        run: |
+          mkdir -p images
+          docker run --rm \
+            --user root \
+            --privileged \
+            --net host \
+            --tmpfs /run \
+            --tmpfs /tmp \
+            --volume /dev:/dev \
+            --volume "$(pwd):/recipes" \
+            --volume "$(pwd)/images:/images" \
+            --workdir /recipes \
+            --env VERSION --env SIZE \
+            tlvm-kali-arm64-builder:latest \
+            ./scripts/build-kali-arm64.sh
+
+      - name: Fix ownership and report
+        run: |
+          sudo chown -R "$USER:$USER" images/ || true
+          ls -lh images/
+          echo "--- qcow2 info ---"
+          docker run --rm -v "$(pwd)/images:/i" tlvm-kali-arm64-builder:latest \
+            sh -c 'for f in /i/*.qcow2; do qemu-img info "$f"; done' || true
+
+      - name: Compress for distribution
+        run: |
+          cd images
+          for f in *.qcow2; do
+            [ -e "$f" ] || continue
+            echo "compressing $f"
+            zstd -19 -T0 --long=27 "$f" -o "$f.zst" 2>/dev/null \
+              || xz -9 -T0 -k "$f"
+          done
+          ls -lh
+
+      - name: Upload image
+        uses: actions/upload-artifact@v4
+        with:
+          name: tlosint-kali-arm64-${{ steps.cfg.outputs.version }}
+          path: |
+            images/*.qcow2.zst
+            images/*.qcow2.xz
+          retention-days: 14
+          if-no-files-found: error
+          compression-level: 0

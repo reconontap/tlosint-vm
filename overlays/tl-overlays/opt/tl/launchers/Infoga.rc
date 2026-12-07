@@ -1,0 +1,8 @@
+[ -f "$HOME/.bashrc" ] && source "$HOME/.bashrc"
+source "/home/osint/Eszkozok/Infoga/Infoga-venv/bin/activate"
+cd "/home/osint/Eszkozok/Infoga"
+echo
+echo "== Infoga  (venv 'Infoga-venv' active) =="
+echo "Dir: /home/osint/Eszkozok/Infoga"
+echo "Example: python infoga.py --domain example.com --source all -v 2"
+echo

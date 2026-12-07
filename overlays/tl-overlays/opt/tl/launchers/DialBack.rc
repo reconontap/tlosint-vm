@@ -1,0 +1,8 @@
+[ -f "$HOME/.bashrc" ] && source "$HOME/.bashrc"
+source "/home/osint/Eszkozok/DialBack/DialBack-venv/bin/activate"
+cd "/home/osint/Eszkozok/DialBack"
+echo
+echo "== DialBack  (venv 'DialBack-venv' active) =="
+echo "Dir: /home/osint/Eszkozok/DialBack"
+echo "Example: python dialback.py +3613382122"
+echo
