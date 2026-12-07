@@ -27,16 +27,55 @@ git remote -v          # origin = your fork, upstream = tracelabs
 # 2. copy this patch set over the working tree
 cp -r /path/to/tlosint-kali-arm64/. .
 
-# 3. commit and push
-git checkout -b kali-arm64
+# 3. REQUIRED IF YOU COPIED FROM WINDOWS: restore the executable bit.
+# NTFS cannot store it and neither can the zip, so every .sh lands as mode
+# 100644. debos and the workflow invoke these directly, so the build dies with
+# "exit code 126" (cannot execute) the moment it runs build-kali-arm64.sh.
 git add -A
+git update-index --chmod=+x \
+  scripts/build-kali-arm64.sh \
+  scripts/install-appimages.sh \
+  scripts/install-eszkozok-clones.sh \
+  scripts/install-kali-osint-packages.sh \
+  scripts/install-launchers.sh \
+  scripts/install-osint-tools-arm64.sh \
+  scripts/place-desktop.sh \
+  scripts/setup-firefox-profile.sh \
+  scripts/setup-grub-efi-arm64.sh \
+  overlays/tl-overlays/opt/tl/bashvalidator.sh \
+  overlays/tl-overlays/opt/tl/fix-venvs.sh \
+  overlays/tl-overlays/opt/tl/install-osint-tools.sh \
+  overlays/tl-overlays/opt/tl/launchers/DialBack.sh \
+  overlays/tl-overlays/opt/tl/launchers/Infoga.sh \
+  overlays/tl-overlays/opt/tl/launchers/crosslinked.sh \
+  overlays/tl-overlays/opt/tl/launchers/theHarvester.sh
+
+# verify: every one of these must print 100755, not 100644
+git ls-files -s scripts/*.sh | grep 100644 || echo "all scripts executable"
+
+# 4. commit and push
+git checkout -b kali-arm64
 git commit -m "Add Kali arm64 (UTM/Apple Silicon) build target"
 git push -u origin kali-arm64
 
-# 4. run the workflow (version tag defaults to "dev", disk size to 60GB)
+# 5. workflow_dispatch only registers for workflows on the DEFAULT branch, so
+# point the fork's default at this branch (keeps main a clean upstream mirror).
+# Without this, `gh workflow list` is empty and the run below reports that no
+# such workflow exists.
+gh api -X PATCH repos/<you>/tlosint-vm -f default_branch=kali-arm64
+gh workflow list          # build-kali-arm64 must appear
+
+# 6. run the workflow (version tag defaults to "dev", disk size to 60GB)
 gh workflow run build-kali-arm64.yml --ref kali-arm64 -f version=2026.12 -f size=60GB
 gh run watch
 ```
+
+Revert the default branch afterwards if you like:
+`gh api -X PATCH repos/<you>/tlosint-vm -f default_branch=main`.
+
+Note: enabling Actions on the fork is usually *not* needed — on a fork of a
+public repo it is already `enabled: true`. Check with
+`gh api repos/<you>/tlosint-vm/actions/permissions` before clicking anything.
 
 Expect roughly 40–70 minutes; `timeout-minutes` is 350 so a slow run won't be
 cut off.
