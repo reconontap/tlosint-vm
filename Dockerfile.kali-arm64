@@ -35,28 +35,33 @@ RUN apt-get update \
     && apt-get clean \
     && rm -rf /var/lib/apt/lists/* /tmp/* /var/tmp/*
 
-# Kali archive keyring, required for `debootstrap --keyring-package
-# kali-archive-keyring` to validate kali-rolling.
+# Kali archive keyring, needed so debootstrap can verify kali-rolling's
+# InRelease from this DEBIAN-based builder. (Upstream's own Kali recipe sets no
+# keyring options at all because their builder is Kali, where the Kali keyring
+# is already the system default. On Debian it is not, so we must supply it.)
 #
-# The filename is DISCOVERED, not pinned. Kali deletes superseded versions from
-# the pool, so any pinned URL eventually 404s -- which is exactly how this build
-# first failed: kali-archive-keyring_2025.1_all.deb was gone (wget exit 8) and
-# the builder image never got built. Taking the newest from the directory index
-# keeps the build working as Kali rotates the package.
+# Taken from Kali's published keyring rather than the pool .deb. The pool only
+# carries kali-archive-keyring 2025.3 -- which is the current version per
+# Kali's own package index, yet does NOT contain the key now signing the
+# archive. debootstrap failed with:
+#   E: Invalid Release signature
+#   Missing key 827C8569F2518CC677FECA1AED65462EC8D5E4C5
+# That is the "Kali Linux Archive Automatic Signing Key (2025)", present in
+# archive-keyring.gpg. Fetching the published keyring also means no pinned pool
+# filename to 404 when Kali rotates the package.
 #
-# Trust anchor is HTTPS to the Kali archive. There is no separate checksum to
-# verify against here: the pool carries no per-file digest, and the digests in
-# the apt Release index are themselves signed by the very key being fetched.
-ARG KALI_KEYRING_BASE=https://http.kali.org/kali/pool/main/k/kali-archive-keyring/
+# Trust anchor is HTTPS to archive.kali.org, and the expected fingerprint is
+# asserted below so a substituted or truncated download fails the build rather
+# than silently producing an image signed by something else.
+ARG KALI_KEYRING_URL=https://archive.kali.org/archive-keyring.gpg
+ARG KALI_SIGNING_FPR=827C8569F2518CC677FECA1AED65462EC8D5E4C5
 RUN set -eux; \
-    deb="$(wget -qO- "$KALI_KEYRING_BASE" \
-            | grep -oE 'kali-archive-keyring_[0-9]+\.[0-9]+_all\.deb' \
-            | sort -u -V | tail -1)"; \
-    test -n "$deb"; \
-    echo "using keyring package: $deb"; \
-    wget -q -O /tmp/kali-archive-keyring.deb "${KALI_KEYRING_BASE}${deb}"; \
-    dpkg -i /tmp/kali-archive-keyring.deb; \
-    rm -f /tmp/kali-archive-keyring.deb; \
-    test -f /usr/share/keyrings/kali-archive-keyring.gpg
+    wget -q -O /usr/share/keyrings/kali-archive-keyring.gpg "$KALI_KEYRING_URL"; \
+    test -s /usr/share/keyrings/kali-archive-keyring.gpg; \
+    gpg --no-default-keyring --show-keys --with-colons \
+        /usr/share/keyrings/kali-archive-keyring.gpg > /tmp/keys.txt; \
+    grep -q "^fpr:::::::::${KALI_SIGNING_FPR}:" /tmp/keys.txt; \
+    echo "keyring contains the expected signing key ${KALI_SIGNING_FPR}"; \
+    rm -f /tmp/keys.txt
 
 WORKDIR /recipes

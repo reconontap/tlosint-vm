@@ -34,6 +34,20 @@ done
 mkdir -p "$OUTDIR"
 OUTPUT="$OUTDIR/tlosint-kali-arm64-${VERSION}"
 
+# debos resolves `keyring-file` RELATIVE TO THE RECIPE DIRECTORY, so an
+# absolute /usr/share/keyrings/... path in the recipe would be looked up as
+# <recipedir>/usr/share/keyrings/... and not found. Stage the builder's copy
+# into the recipe directory under the name the recipe expects.
+KEYRING_SRC=/usr/share/keyrings/kali-archive-keyring.gpg
+KEYRING_DST=kali-archive-keyring.gpg
+if [ -f "$KEYRING_SRC" ]; then
+    cp -f "$KEYRING_SRC" "$KEYRING_DST"
+    echo "  keyring  : $KEYRING_DST ($(wc -c < "$KEYRING_DST") bytes)"
+else
+    echo "ERROR: $KEYRING_SRC missing -- the builder image did not install the Kali keyring" >&2
+    exit 1
+fi
+
 echo "Building TLOSINT Kali ARM64: $OUTPUT.qcow2"
 echo "  branch   : $BRANCH"
 echo "  mirror   : $MIRROR"

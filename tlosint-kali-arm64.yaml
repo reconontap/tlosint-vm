@@ -30,6 +30,13 @@ actions:
     mirror: {{ $mirror }}
     suite: {{ $branch }}
     components: [ main, contrib, non-free, non-free-firmware ]
+    # keyring-file is what debootstrap actually verifies with (debos turns it
+    # into --keyring=FILE). keyring-package becomes --include=PKG, i.e. it only
+    # installs the keyring INTO the rootfs -- it does not validate the archive,
+    # despite what debos's own doc comment implies. Having only the latter is
+    # why this failed with "Invalid Release signature".
+    # The path is relative to the recipe dir; build-kali-arm64.sh stages it.
+    keyring-file: kali-archive-keyring.gpg
     keyring-package: kali-archive-keyring
     merged-usr: true
 
