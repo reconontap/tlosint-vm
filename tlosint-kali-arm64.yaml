@@ -188,6 +188,15 @@ actions:
     chroot: true
     script: scripts/cleanup-in.sh
 
+  # LAST thing inside the image: upstream's cleanup only handles apt, so
+  # machine-id and the ssh host keys would otherwise ship baked and identical
+  # in every student's copy. Must run after cleanup-in.sh, which can itself
+  # write logs.
+  - description: "Per-clone identity reset"
+    action: run
+    chroot: true
+    script: scripts/finalize-image-arm64.sh
+
   - description: "Cleanup (outside)"
     action: run
     chroot: false

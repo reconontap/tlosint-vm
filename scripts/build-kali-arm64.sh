@@ -1,4 +1,4 @@
-#!/bin/bash
+﻿#!/bin/bash
 # Build the TLOSINT Kali ARM64 qcow2 for Apple Silicon / UTM.
 # Runs inside the tlvm-kali-arm64-builder container on an ubuntu-24.04-arm runner.
 #
@@ -17,7 +17,11 @@ LOCALE=${LOCALE:-en_US.UTF-8}
 TIMEZONE=${TIMEZONE:-Europe/Budapest}
 USERNAME=${USERNAME:-osint}
 PASSWORD=${PASSWORD:-osint}
-HOSTNAME=${HOSTNAME:-tlosint}
+# NOT `HOSTNAME=${HOSTNAME:-tlosint}`: bash presets HOSTNAME to the machine's
+# own name, so the default never applied and the BUILD RUNNER's hostname was
+# baked into the image -- every student VM came up as (and showed, on the
+# lightdm greeter) something like runnervm8zzg9. Use a name bash does not own.
+VM_HOSTNAME=${VM_HOSTNAME:-tlosint}
 SIZE=${SIZE:-60GB}
 BRANCH=${BRANCH:-kali-rolling}
 MIRROR=${MIRROR:-http://http.kali.org/kali}
@@ -53,7 +57,7 @@ echo "  branch   : $BRANCH"
 echo "  mirror   : $MIRROR"
 echo "  size     : $SIZE"
 echo "  user     : $USERNAME / $PASSWORD"
-echo "  hostname : $HOSTNAME"
+echo "  hostname : $VM_HOSTNAME"
 echo "  timezone : $TIMEZONE"
 
 debos \
@@ -63,7 +67,7 @@ debos \
     -t arch:arm64 \
     -t branch:"$BRANCH" \
     -t mirror:"$MIRROR" \
-    -t hostname:"$HOSTNAME" \
+    -t hostname:"$VM_HOSTNAME" \
     -t imagename:"$OUTPUT" \
     -t keep:"$KEEP" \
     -t locale:"$LOCALE" \
